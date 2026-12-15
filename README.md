@@ -91,7 +91,7 @@ needed or used. Select the format with `preprocess.lidar_type`:
 |---|---|
 | `1` | Livox-style PointCloud2 (`x y z intensity tag line timestamp`) — HAP, Avia, Horizon, Mid-360, or a simulator plugin |
 | `2` | Velodyne PointCloud2 (`x y z intensity time ring`) |
-| `3` | Ouster PointCloud2. Both shapes work: the driver cloud (`x y z intensity t reflectivity ring ambient range`) and a simulator/bridge cloud (`x y z intensity ring`, no per-point time). The point type is chosen from the fields present, so no casting warnings are printed |
+| `3` | Ouster PointCloud2 (`x y z intensity t reflectivity ring ambient range`) |
 | `4` | tagged PointCloud2 without per-point time (`x y z intensity tag line`); the scan time is reconstructed from the yaw sweep |
 | anything else | falls back to the generic PointCloud2 handler |
 
@@ -161,42 +161,6 @@ Edit the chosen yaml file:
 5. Rotational extrinsic: ``` extrinsic_R ``` (only support rotation matrix)
 - The extrinsic parameters in FAST-LIO is defined as the LiDAR's pose (position and rotation matrix) in IMU body frame (i.e. the IMU is the base frame).
 - Set parameter ```time_sync_en``` to true to use the simple software time sync between LiDAR and IMU. Turn it on **ONLY IF external time synchronization is really not possible**, since the software time sync cannot make sure accuracy.
-
-### 3.3 TF and frame names
-
-FAST-LIO estimates the pose of the **IMU**, not of the robot body, and it used
-to publish everything under the fixed names `camera_init` (map) and `body`
-(IMU). Both are now parameters:
-
-```yaml
-publish:
-    map_frame:  odom     # was camera_init
-    body_frame: body     # the IMU frame the estimate lives in
-```
-
-That is enough to place the output in a normal ROS tree, as long as `body`
-becomes the parent of the robot root. `body` must **not** be renamed to an
-existing URDF link such as `imu_link`, because robot_state_publisher already
-gives that link a parent and TF allows exactly one.
-
-The launch file does the join for you when you pass the robot root:
-
-```bash
-ros2 launch fast_lio mapping.launch.py config_file:=ouster128.yaml \
-  use_sim_time:=true base_frame:=base_link
-```
-
-which starts a `static_transform_publisher` for `body -> base_link` using
-`body_to_base_xyz` / `body_to_base_rpy` (defaults match the vl400 sentry, where
-`base_link -> imu_link` is `-0.68 -0.01 0.10` with no rotation). The resulting
-tree is:
-
-```
-odom --(FAST-LIO)--> body --(static)--> base_link --(robot_state_publisher)--> sensors
-```
-
-Set the RViz fixed frame to `odom`; `/Odometry`, `/cloud_registered` and
-`/path` are then all expressed in `odom`.
 
 ### 3.4 PCD file save
 

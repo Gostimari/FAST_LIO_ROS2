@@ -114,27 +114,6 @@ POINT_CLOUD_REGISTER_POINT_STRUCT(ouster_ros::Point,
     (std::uint32_t, range, range)
 )
 
-// Ouster cloud as produced by a simulator / ros_gz bridge: no per-point
-// time, beam id as uint16 (the driver instead sends t/reflectivity/ambient/
-// range and a uint8 ring).
-namespace ouster_sim_ros
-{
-struct EIGEN_ALIGN16 Point
-{
-  PCL_ADD_POINT4D;
-  float intensity;
-  uint16_t ring;
-  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-};
-}  // namespace ouster_sim_ros
-POINT_CLOUD_REGISTER_POINT_STRUCT(ouster_sim_ros::Point,
-    (float, x, x)
-    (float, y, y)
-    (float, z, z)
-    (float, intensity, intensity)
-    (uint16_t, ring, ring)
-)
-
 namespace livox_style
 {
 struct EIGEN_ALIGN16 Point
