@@ -12,7 +12,7 @@
 
         common:
             lid_topic:  "/ouster/points"
-            imu_topic:  "/imu"
+            imu_topic:  "/ouster/imu"
             time_sync_en: false
             time_offset_lidar_to_imu: 0.0
 
