@@ -40,6 +40,8 @@
                          0., 0., 1.]
 
         publish:
+            map_frame: odom              # published on /Odometry, the TF and every cloud header
+            body_frame: body             # FAST-LIO's IMU frame; the launch adds body -> base_link
             path_en:  true
             scan_publish_en:  true
             dense_publish_en: true
