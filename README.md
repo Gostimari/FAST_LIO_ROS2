@@ -91,7 +91,7 @@ needed or used. Select the format with `preprocess.lidar_type`:
 |---|---|
 | `1` | Livox-style PointCloud2 (`x y z intensity tag line timestamp`) — HAP, Avia, Horizon, Mid-360, or a simulator plugin |
 | `2` | Velodyne PointCloud2 (`x y z intensity time ring`) |
-| `3` | Ouster PointCloud2 (`x y z intensity t reflectivity ring ambient range`) |
+| `3` | Ouster PointCloud2. Both shapes work: the driver cloud (`x y z intensity t reflectivity ring ambient range`) and a simulator/bridge cloud (`x y z intensity ring`, no per-point time). The point type is chosen from the fields present, so no casting warnings are printed |
 | `4` | tagged PointCloud2 without per-point time (`x y z intensity tag line`); the scan time is reconstructed from the yaw sweep |
 | anything else | falls back to the generic PointCloud2 handler |
 
