@@ -50,27 +50,27 @@ find_path(MATPLOTLIB_CPP_INCLUDE_DIRS "matplotlibcpp.h")
 # ROS dependencies
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
-find_package(rclcpp_components REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
+find_package(tf2 REQUIRED)
+find_package(tf2_ros REQUIRED)
 find_package(visualization_msgs REQUIRED)
-find_package(pcl_ros REQUIRED)
 find_package(pcl_conversions REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 
 set(dependencies
   rclcpp
-  rclcpp_components
   geometry_msgs
   nav_msgs
   sensor_msgs
   std_msgs
   std_srvs
+  tf2
+  tf2_ros
   visualization_msgs
-  pcl_ros
   pcl_conversions
 )
 
@@ -111,7 +111,16 @@ else()
   target_link_libraries(fastlio_mapping ${cpp_typesupport_target})
 endif()
 
-ament_target_dependencies(fastlio_mapping ${dependencies})
+# ament_target_dependencies was removed in newer ament_cmake releases
+# (e.g. ROS 2 Lyrical); fall back to the imported target names there so the
+# package builds on both old and new distributions.
+if(COMMAND ament_target_dependencies)
+  ament_target_dependencies(fastlio_mapping ${dependencies})
+else()
+  foreach(dep ${dependencies})
+    target_link_libraries(fastlio_mapping ${dep}::${dep})
+  endforeach()
+endif()
 
 # ---------------- Install --------------- #
 install(TARGETS fastlio_mapping
