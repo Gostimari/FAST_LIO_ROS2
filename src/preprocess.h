@@ -12,10 +12,10 @@ typedef pcl::PointCloud<PointType> PointCloudXYZI;
 
 enum LID_TYPE
 {
-  // 1 = solid-state / non-repetitive scan over a generic PointCloud2.
-  // Value kept at 1 so existing configs that used the Livox CustomMsg path
-  // still select this behaviour instead of silently becoming another type.
-  SOLID_STATE = 1,
+  // 1 = Livox-style non-repetitive scan delivered as a PointCloud2:
+  //     x y z intensity tag line timestamp(with per-point time).
+  // Value kept at 1 for config compatibility with the driver-based branch.
+  LIVOX = 1,
   VELO16,
   OUST64,
   MID360
@@ -114,6 +114,28 @@ POINT_CLOUD_REGISTER_POINT_STRUCT(ouster_ros::Point,
     (std::uint32_t, range, range)
 )
 
+namespace livox_style
+{
+struct EIGEN_ALIGN16 Point
+{
+  PCL_ADD_POINT4D;
+  float intensity;
+  uint8_t tag;
+  uint8_t line;
+  double timestamp;  // absolute time of the point, seconds
+  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+};
+}  // namespace livox_style
+POINT_CLOUD_REGISTER_POINT_STRUCT(livox_style::Point,
+    (float, x, x)
+    (float, y, y)
+    (float, z, z)
+    (float, intensity, intensity)
+    (uint8_t, tag, tag)
+    (uint8_t, line, line)
+    (double, timestamp, timestamp)
+)
+
 namespace pc2_tagged
 {
 typedef struct {
@@ -156,6 +178,7 @@ class Preprocess
   // ros::Publisher pub_full, pub_surf, pub_corn;
 
 private:
+  void livox_handler(const sensor_msgs::msg::PointCloud2::UniquePtr &msg);
   void oust64_handler(const sensor_msgs::msg::PointCloud2::UniquePtr &msg);
   void velodyne_handler(const sensor_msgs::msg::PointCloud2::UniquePtr &msg);
   void mid360_handler(const sensor_msgs::msg::PointCloud2::UniquePtr &msg);

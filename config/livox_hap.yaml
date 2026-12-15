@@ -1,0 +1,54 @@
+/**:                     # Livox HAP driven through a sensor_msgs/PointCloud2.
+                         # No livox_ros_driver2 needed: the cloud only has to
+                         # carry x y z intensity tag line timestamp, which is
+                         # what livox_laser_simulation (and this repo's
+                         # vl400_sim plugin) publishes.
+    ros__parameters:
+        feature_extract_enable: false
+        point_filter_num: 3
+        max_iteration: 3
+        filter_size_surf: 0.3
+        filter_size_map: 0.3
+        cube_side_length: 1000.0
+        runtime_pos_log_enable: false
+        map_file_path: "./test.pcd"
+
+        common:
+            lid_topic:  "/livox/lidar/pointcloud2"
+            imu_topic:  "/imu"
+            time_sync_en: false          # ONLY turn on when external time synchronization is really not possible
+            time_offset_lidar_to_imu: 0.0
+
+        preprocess:
+            lidar_type: 1                # 1 = Livox-style PointCloud2 (x y z intensity tag line timestamp)
+            scan_line: 4                 # must match the publisher's line_count (line ids 0..3 here);
+                                         # points whose line id is >= scan_line are dropped
+            timestamp_unit: 0            # unused by lidar_type 1: the handler reads the absolute
+                                         # `timestamp` field (seconds) and subtracts the header stamp
+            blind: 1.0
+
+        mapping:
+            acc_cov: 0.1
+            gyr_cov: 0.1
+            b_acc_cov: 0.0001
+            b_gyr_cov: 0.0001
+            fov_degree:    120.0         # HAP field of view, keep it honest for the map manager
+            det_range:     150.0         # HAP range
+            extrinsic_est_en:  false     # true: enable the online estimation of IMU-LiDAR extrinsic
+            # LiDAR pose inside the IMU body frame (imu_link -> livox_hap_link) of the
+            # vl400 sentry: both are mounted with the same -90 deg roll on the mast,
+            # 0.18 m apart along x and 0.03 m along z, so the rotation is identity.
+            extrinsic_T: [ 0.18, 0.0, 0.03 ]
+            extrinsic_R: [1., 0., 0.,
+                         0., 1., 0.,
+                         0., 0., 1.]
+
+        publish:
+            path_en:  true
+            scan_publish_en:  true
+            dense_publish_en: true
+            scan_bodyframe_pub_en: true
+
+        pcd_save:
+            pcd_save_en: false
+            interval: -1

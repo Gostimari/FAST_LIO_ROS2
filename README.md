@@ -1,10 +1,12 @@
 > ROS2 Fork repo maintainer: [Ericsiii](https://github.com/Ericsii)
 
-> **Branch `no-livox`** — this branch drops every Livox dependency so the
-> algorithm can be used in simulation setups that do not install the Livox
-> driver. `livox_ros_driver2` is no longer required, `livox_ros_driver2::CustomMsg`
-> input is removed, and every supported sensor is read from
-> `sensor_msgs/PointCloud2`. The `ros2` branch keeps the original Livox support.
+> **Branch `no-livox`** — Livox support is kept, the *driver package* is not.
+> `livox_ros_driver2` is no longer required and `livox_ros_driver2::CustomMsg`
+> is gone: every sensor, Livox included, is read from
+> `sensor_msgs/PointCloud2`. A Livox-style cloud (x y z intensity tag line
+> timestamp) is handled by `lidar_type: 1`, which is the driver-free
+> equivalent of the previous CustomMsg path. The `ros2` branch keeps the
+> original driver-based support.
 
 ## Related Works and Extended Application
 
@@ -87,9 +89,10 @@ needed or used. Select the format with `preprocess.lidar_type`:
 
 | `lidar_type` | expected input |
 |---|---|
+| `1` | Livox-style PointCloud2 (`x y z intensity tag line timestamp`) — HAP, Avia, Horizon, Mid-360, or a simulator plugin |
 | `2` | Velodyne PointCloud2 (`x y z intensity time ring`) |
 | `3` | Ouster PointCloud2 (`x y z intensity t reflectivity ring ambient range`) |
-| `4` | Livox-style PointCloud2 (`x y z intensity tag line`), e.g. from a simulator plugin |
+| `4` | tagged PointCloud2 without per-point time (`x y z intensity tag line`); the scan time is reconstructed from the yaw sweep |
 | anything else | falls back to the generic PointCloud2 handler |
 
 Anything that publishes a PointCloud2 with per-point fields works, including
@@ -126,8 +129,26 @@ ros2 launch fast_lio mapping.launch.py config_file:=ouster64.yaml
 ```
 
 Pick the config that matches your sensor's PointCloud2 format
-(`ouster64.yaml`, `velodyne.yaml`, `mid360.yaml`), or copy one and adapt it.
-For simulation pass `use_sim_time:=true`.
+(`livox_hap.yaml`, `avia.yaml`, `horizon.yaml`, `mid360.yaml`,
+`ouster64.yaml`, `velodyne.yaml`), or copy one and adapt it. For simulation
+pass `use_sim_time:=true`.
+
+#### Livox (no driver)
+`livox_hap.yaml` targets a Livox HAP published as a PointCloud2, e.g. by the
+`livox_laser_simulation` plugin used in simulation:
+
+```bash
+ros2 launch fast_lio mapping.launch.py config_file:=livox_hap.yaml use_sim_time:=true
+```
+
+The cloud must carry `x y z intensity tag line timestamp`, where `timestamp`
+is the absolute time of each point in seconds (the handler subtracts the
+header stamp to get the per-point offset used for deskewing). If the
+publisher omits `timestamp`, the offsets are simply zero — the scan is then
+treated as instantaneous. `scan_line` must be at least the publisher's
+`line_count`, because points with `line >= scan_line` are dropped. Set
+`extrinsic_T`/`extrinsic_R` to the LiDAR pose in the IMU frame; the values
+shipped correspond to the vl400 sentry (`imu_link` -> `livox_hap_link`).
 
 ### 3.2 Adapting a config for your own sensor
 

@@ -5,7 +5,7 @@
 #define RETURN0 0x00
 #define RETURN0AND1 0x10
 
-Preprocess::Preprocess() : feature_enabled(0), lidar_type(SOLID_STATE), blind(0.01), point_filter_num(1)
+Preprocess::Preprocess() : feature_enabled(0), lidar_type(LIVOX), blind(0.01), point_filter_num(1)
 {
   inf_bound = 10;
   N_SCANS = 6;
@@ -67,6 +67,10 @@ void Preprocess::process(const sensor_msgs::msg::PointCloud2::UniquePtr &msg, Po
 
   switch (lidar_type)
   {
+    case LIVOX:
+      livox_handler(msg);
+      break;
+
     case OUST64:
       oust64_handler(msg);
       break;
@@ -84,6 +88,118 @@ void Preprocess::process(const sensor_msgs::msg::PointCloud2::UniquePtr &msg, Po
       break;
   }
   *pcl_out = pl_surf;
+}
+
+// Livox-style scan received as a PointCloud2: x y z intensity tag line
+// timestamp. This is the driver-free equivalent of the old CustomMsg path -
+// the per-point time comes from the absolute `timestamp` field (seconds)
+// relative to the cloud header stamp, so non-repetitive patterns such as a
+// HAP/Mid-360 scan are deskewed exactly as before.
+void Preprocess::livox_handler(const sensor_msgs::msg::PointCloud2::UniquePtr &msg)
+{
+  pl_surf.clear();
+  pl_corn.clear();
+  pl_full.clear();
+
+  pcl::PointCloud<livox_style::Point> pl_orig;
+  pcl::fromROSMsg(*msg, pl_orig);
+  int plsize = pl_orig.points.size();
+  if (plsize == 0)
+    return;
+
+  const double base_time = rclcpp::Time(msg->header.stamp).seconds();
+  pl_corn.reserve(plsize);
+  pl_surf.reserve(plsize);
+  pl_full.resize(plsize);
+
+  for (int i = 0; i < N_SCANS; i++)
+  {
+    pl_buff[i].clear();
+    pl_buff[i].reserve(plsize);
+  }
+  uint valid_num = 0;
+
+  if (feature_enabled)
+  {
+    for (uint i = 1; i < plsize; i++)
+    {
+      if ((pl_orig.points[i].line < N_SCANS) &&
+          ((pl_orig.points[i].tag & 0x30) == 0x10 || (pl_orig.points[i].tag & 0x30) == 0x00))
+      {
+        pl_full[i].x = pl_orig.points[i].x;
+        pl_full[i].y = pl_orig.points[i].y;
+        pl_full[i].z = pl_orig.points[i].z;
+        pl_full[i].intensity = pl_orig.points[i].intensity;
+        // curvature carries the point time in ms
+        pl_full[i].curvature =
+            (pl_orig.points[i].timestamp - base_time) * 1000.0;
+
+        if ((abs(pl_full[i].x - pl_full[i - 1].x) > 1e-7) ||
+            (abs(pl_full[i].y - pl_full[i - 1].y) > 1e-7) ||
+            (abs(pl_full[i].z - pl_full[i - 1].z) > 1e-7))
+        {
+          pl_buff[pl_orig.points[i].line].push_back(pl_full[i]);
+        }
+      }
+    }
+    static int count = 0;
+    static double time = 0.0;
+    count++;
+    double t0 = omp_get_wtime();
+    for (int j = 0; j < N_SCANS; j++)
+    {
+      if (pl_buff[j].size() <= 5)
+        continue;
+      pcl::PointCloud<PointType>& pl = pl_buff[j];
+      plsize = pl.size();
+      vector<orgtype>& types = typess[j];
+      types.clear();
+      types.resize(plsize);
+      plsize--;
+      for (uint i = 0; i < plsize; i++)
+      {
+        types[i].range = sqrt(pl[i].x * pl[i].x + pl[i].y * pl[i].y);
+        vx = pl[i].x - pl[i + 1].x;
+        vy = pl[i].y - pl[i + 1].y;
+        vz = pl[i].z - pl[i + 1].z;
+        types[i].dista = sqrt(vx * vx + vy * vy + vz * vz);
+      }
+      types[plsize].range = sqrt(pl[plsize].x * pl[plsize].x + pl[plsize].y * pl[plsize].y);
+      give_feature(pl, types);
+    }
+    double dt = omp_get_wtime() - t0;
+    time += dt;
+    printf("Feature extraction time: %lf \n", time / count);
+  }
+  else
+  {
+    for (uint i = 1; i < plsize; i++)
+    {
+      if ((pl_orig.points[i].line < N_SCANS) &&
+          ((pl_orig.points[i].tag & 0x30) == 0x10 || (pl_orig.points[i].tag & 0x30) == 0x00))
+      {
+        valid_num++;
+        if (valid_num % point_filter_num == 0)
+        {
+          pl_full[i].x = pl_orig.points[i].x;
+          pl_full[i].y = pl_orig.points[i].y;
+          pl_full[i].z = pl_orig.points[i].z;
+          pl_full[i].intensity = pl_orig.points[i].intensity;
+          pl_full[i].curvature =
+              (pl_orig.points[i].timestamp - base_time) * 1000.0;
+
+          if (((abs(pl_full[i].x - pl_full[i - 1].x) > 1e-7) ||
+               (abs(pl_full[i].y - pl_full[i - 1].y) > 1e-7) ||
+               (abs(pl_full[i].z - pl_full[i - 1].z) > 1e-7)) &&
+              (pl_full[i].x * pl_full[i].x + pl_full[i].y * pl_full[i].y +
+               pl_full[i].z * pl_full[i].z > (blind * blind)))
+          {
+            pl_surf.push_back(pl_full[i]);
+          }
+        }
+      }
+    }
+  }
 }
 
 void Preprocess::oust64_handler(const sensor_msgs::msg::PointCloud2::UniquePtr &msg)
@@ -897,7 +1013,7 @@ int Preprocess::plane_judge(const PointCloudXYZI& pl, vector<orgtype>& types, ui
     return 0;
   }
 
-  if (lidar_type == SOLID_STATE)
+  if (lidar_type == LIVOX)
   {
     double dismax_mid = disarr[0] / disarr[disarrsize / 2];
     double dismid_min = disarr[disarrsize / 2] / disarr[disarrsize - 2];
