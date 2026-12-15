@@ -1,5 +1,11 @@
 > ROS2 Fork repo maintainer: [Ericsiii](https://github.com/Ericsii)
 
+> **Branch `no-livox`** — this branch drops every Livox dependency so the
+> algorithm can be used in simulation setups that do not install the Livox
+> driver. `livox_ros_driver2` is no longer required, `livox_ros_driver2::CustomMsg`
+> input is removed, and every supported sensor is read from
+> `sensor_msgs/PointCloud2`. The `ros2` branch keeps the original Livox support.
+
 ## Related Works and Extended Application
 
 **SLAM:**
@@ -74,14 +80,20 @@ PCL    >= 1.8,   Follow [PCL Installation](https://pointclouds.org/downloads/#li
 
 Eigen  >= 3.3.4, Follow [Eigen Installation](http://eigen.tuxfamily.org/index.php?title=Main_Page).
 
-### <span id="1.3">1.3. **livox_ros_driver2**</span>
-Follow [livox_ros_driver2 Installation](https://github.com/Livox-SDK/livox_ros_driver2).
+### <span id="1.3">1.3. Supported LiDAR inputs</span>
 
-You can also use the one I modified [livox_ros_driver2](https://github.com/Ericsii/livox_ros_driver2/tree/feature/use-standard-unit)
+This branch takes **`sensor_msgs/PointCloud2` only** — no Livox driver package is
+needed or used. Select the format with `preprocess.lidar_type`:
 
-*Remarks:*
-- Since the FAST-LIO must support Livox serials LiDAR firstly, so the **livox_ros_driver** must be installed and **sourced** before run any FAST-LIO launch file.
-- How to source? The easiest way is add the line ``` source $Livox_ros_driver_dir$/devel/setup.bash ``` to the end of file ``` ~/.bashrc ```, where ``` $Livox_ros_driver_dir$ ``` is the directory of the livox ros driver workspace (should be the ``` ws_livox ``` directory if you completely followed the livox official document).
+| `lidar_type` | expected input |
+|---|---|
+| `2` | Velodyne PointCloud2 (`x y z intensity time ring`) |
+| `3` | Ouster PointCloud2 (`x y z intensity t reflectivity ring ambient range`) |
+| `4` | Livox-style PointCloud2 (`x y z intensity tag line`), e.g. from a simulator plugin |
+| anything else | falls back to the generic PointCloud2 handler |
+
+Anything that publishes a PointCloud2 with per-point fields works, including
+Gazebo/gz-sim sensor plugins.
 
 
 ## 2. Build
@@ -95,7 +107,6 @@ Clone the repository and colcon build:
     colcon build --symlink-install
     . ./install/setup.bash # use setup.zsh if use zsh
 ```
-- **Remember to source the livox_ros_driver before build (follow [1.3 livox_ros_driver](#1.3))**
 - If you want to use a custom build of PCL, add the following line to ~/.bashrc
 ```export PCL_ROOT={CUSTOM_PCL_PATH}```
 ## 3. Directly run
@@ -107,37 +118,28 @@ B. The warning message "Failed to find match for field 'time'." means the timest
 
 C. We recommend to set the **extrinsic_est_en** to false if the extrinsic is give. As for the extrinsic initiallization, please refer to our recent work: [**Robust Real-time LiDAR-inertial Initialization**](https://github.com/hku-mars/LiDAR_IMU_Init).
 
-### 3.1 Run use ros launch
-Connect to your PC to Livox LiDAR by following  [Livox-ros-driver2 installation](https://github.com/Livox-SDK/livox_ros_driver2), then
+### 3.1 Run with a launch file
 ```bash
 cd <ros2_ws>
 . install/setup.bash # use setup.zsh if use zsh
-ros2 launch fast_lio mapping.launch.py config_file:=avia.yaml
+ros2 launch fast_lio mapping.launch.py config_file:=ouster64.yaml
 ```
 
-Change `config_file` parameter to other yaml file under config directory as you need.
+Pick the config that matches your sensor's PointCloud2 format
+(`ouster64.yaml`, `velodyne.yaml`, `mid360.yaml`), or copy one and adapt it.
+For simulation pass `use_sim_time:=true`.
 
-Launch livox ros driver. Use MID360 as an example.
+### 3.2 Adapting a config for your own sensor
 
-```bash
-ros2 launch livox_ros_driver2 msg_MID360_launch.py
-```
-
-- For livox serials, FAST-LIO only support the data collected by the ``` livox_lidar_msg.launch ``` since only its ``` livox_ros_driver2/CustomMsg ``` data structure produces the timestamp of each LiDAR point which is very important for the motion undistortion. ``` livox_lidar.launch ``` can not produce it right now.
-- If you want to change the frame rate, please modify the **publish_freq** parameter in the [livox_lidar_msg.launch](https://github.com/Livox-SDK/livox_ros_driver/blob/master/livox_ros_driver2/launch/livox_lidar_msg.launch) of [Livox-ros-driver](https://github.com/Livox-SDK/livox_ros_driver2) before make the livox_ros_driver pakage.
-
-### 3.2 For Livox serials with external IMU
-
-mapping_avia.launch theratically supports mid-70, mid-40 or other livox serial LiDAR, but need to setup some parameters befor run:
-
-Edit ``` config/avia.yaml ``` to set the below parameters:
+Edit the chosen yaml file:
 
 1. LiDAR point cloud topic name: ``` lid_topic ```
 2. IMU topic name: ``` imu_topic ```
-3. Translational extrinsic: ``` extrinsic_T ```
-4. Rotational extrinsic: ``` extrinsic_R ``` (only support rotation matrix)
-- The extrinsic parameters in FAST-LIO is defined as the LiDAR's pose (position and rotation matrix) in IMU body frame (i.e. the IMU is the base frame). They can be found in the official manual.
-- FAST-LIO produces a very simple software time sync for livox LiDAR, set parameter ```time_sync_en``` to ture to turn on. But turn on **ONLY IF external time synchronization is really not possible**, since the software time sync cannot make sure accuracy.
+3. ``` lidar_type ``` (see [1.3](#1.3)) and ``` scan_line ``` / ``` timestamp_unit ```
+4. Translational extrinsic: ``` extrinsic_T ```
+5. Rotational extrinsic: ``` extrinsic_R ``` (only support rotation matrix)
+- The extrinsic parameters in FAST-LIO is defined as the LiDAR's pose (position and rotation matrix) in IMU body frame (i.e. the IMU is the base frame).
+- Set parameter ```time_sync_en``` to true to use the simple software time sync between LiDAR and IMU. Turn it on **ONLY IF external time synchronization is really not possible**, since the software time sync cannot make sure accuracy.
 
 ### 3.4 PCD file save
 
@@ -158,21 +160,7 @@ Edit ``` config/avia.yaml ``` to set the below parameters:
 ```
 
 ## 4. Rosbag Example
-### 4.1 Livox Avia Rosbag
-<div align="left">
-<img src="doc/results/HKU_LG_Indoor.png" width=47% />
-<img src="doc/results/HKU_MB_002.png" width = 51% >
-
-Files: Can be downloaded from [google drive](https://drive.google.com/drive/folders/1CGYEJ9-wWjr8INyan6q1BZz_5VtGB-fP?usp=sharing)**!!!This ros1 bag should be convert to ros2!!!**
-
-Run:
-```bash
-ros2 launch fast_lio mapping.launch.py config_path:=<path_to_your_config_file>
-ros2 bag play <your_bag_dir>
-
-```
-
-### 4.2 Velodyne HDL-32E Rosbag
+### 4.1 Velodyne HDL-32E Rosbag
 
 **NCLT Dataset**: Original bin file can be found [here](http://robots.engin.umich.edu/nclt/).
 
